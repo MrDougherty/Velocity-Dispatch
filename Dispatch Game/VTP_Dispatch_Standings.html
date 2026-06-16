@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VTP Dispatch — Standings</title>
+<style>
+  :root{
+    --black:#000;--white:#fff;--ink:#0A0A0A;--body:#1F2937;--muted:#6B7280;--label:#9CA3AF;
+    --rule:#D1D5DB;--surface:#F9FAFB;--gold:#B8860B;--gold-light:#D4A437;--gold-bg:#FAF5E8;
+    --green:#15803D;--green-bg:#ECFDF5;--red:#B91C1C;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#0b0e13;color:var(--body);min-height:100vh;padding:0 0 40px}
+  a{color:inherit}
+  #hdr{background:var(--black);color:#fff;border-bottom:3px solid var(--gold);padding:20px 28px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
+  .brand .b1{font-weight:900;font-size:22px;letter-spacing:.03em}
+  .brand .b2{font-size:10px;color:var(--gold-light);letter-spacing:.24em;font-weight:700;margin-top:2px}
+  .hbtns{display:flex;gap:10px}
+  .btn{border:none;border-radius:9px;padding:11px 20px;font-size:14px;font-weight:800;letter-spacing:.03em;cursor:pointer;text-decoration:none;display:inline-block}
+  .btn.primary{background:var(--gold);color:#1a1400}
+  .btn.primary:hover{background:var(--gold-light)}
+  .btn.ghost{background:#1b1f27;color:#ddd;border:1px solid #333}
+  .btn.ghost:hover{background:#262b34}
+  .wrap{max-width:1080px;margin:24px auto 0;padding:0 24px;display:grid;grid-template-columns:1fr 1fr;gap:22px}
+  .card{background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.4);overflow:hidden}
+  .card.span{grid-column:1 / -1}
+  .card h2{background:var(--black);color:#fff;font-size:13px;letter-spacing:.12em;text-transform:uppercase;padding:13px 18px;border-bottom:2px solid var(--gold);display:flex;justify-content:space-between;align-items:center}
+  .card h2 .sub{font-size:10px;color:var(--gold-light);letter-spacing:.1em}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{text-align:left;padding:9px 16px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);border-bottom:2px solid var(--rule)}
+  td{padding:10px 16px;border-bottom:1px solid var(--rule);color:var(--body)}
+  tr:nth-child(even) td{background:var(--surface)}
+  .rankcell{font-weight:900;width:54px}
+  .r1{color:var(--gold);} .r2{color:#6B7280} .r3{color:#a9743b}
+  .name{font-weight:700;color:var(--ink)}
+  .num{font-variant-numeric:tabular-nums;font-weight:800;color:var(--ink)}
+  .empty{padding:26px 18px;color:var(--muted);text-align:center}
+  .note{max-width:1080px;margin:18px auto 0;padding:0 24px;color:var(--label);font-size:12px;line-height:1.5}
+  .pfilltag{display:inline-block;font-size:9px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:9px;background:var(--gold-bg);color:#7C5E10;margin-left:6px}
+  @media(max-width:760px){.wrap{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="hdr">
+  <div class="brand"><div class="b1">VTP DISPATCH — STANDINGS</div><div class="b2">ESSENTIAL&nbsp;SERVICES · DISPATCHER LEADERBOARD</div></div>
+  <div class="hbtns">
+    <a class="btn primary" href="VTP_Dispatch_Trainer.html">▶ Play VTP Dispatch</a>
+    <button class="btn ghost" onclick="render()">↻ Refresh</button>
+    <button class="btn ghost" onclick="exportScores()">⬇ Export</button>
+    <label class="btn ghost" style="cursor:pointer">⬆ Import<input type="file" accept="application/json,.json" onchange="importScores(this)" style="display:none"></label>
+    <button class="btn ghost" onclick="clearScores()">🗑 Reset</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="card"><h2>Top 5 Scores <span class="sub">all-time</span></h2><div id="top"></div></div>
+  <div class="card"><h2>10 Most Recent Plays</h2><div id="recent"></div></div>
+  <div class="card span"><h2>Technician Total Sales <span class="sub">cumulative across all plays</span></h2><div id="techs"></div></div>
+</div>
+
+<div class="note">
+  <b>Sharing scores from the shared drive:</b> browsers keep this data in <i>local</i> storage per computer, so it does not sync automatically across machines.
+  To maintain one shared board: after playing, click <b>⬇ Export</b> and save <code>VTP_Dispatch_Scores.json</code> into the shared folder (overwrite the old one).
+  On any other machine, click <b>⬆ Import</b> and pick that file — it <b>merges</b> (top 5, last 10 plays, and summed technician sales). <b>🗑 Reset</b> clears this computer's copy.
+</div>
+
+<script>
+"use strict";
+const LS_KEY="vtp_dispatch_data_v1";
+const $=s=>document.querySelector(s);
+function esc(x){return String(x).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));}
+function load(){ try{ const d=JSON.parse(localStorage.getItem(LS_KEY)); return (d&&d.top)?d:{top:[],recent:[],techSales:{}}; }catch(e){ return {top:[],recent:[],techSales:{}}; } }
+function store(d){ try{ localStorage.setItem(LS_KEY,JSON.stringify(d)); }catch(e){} }
+function exportScores(){
+  const blob=new Blob([JSON.stringify(load(),null,2)],{type:"application/json"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download="VTP_Dispatch_Scores.json"; document.body.appendChild(a); a.click(); a.remove();
+}
+function mergeData(a,b){
+  const out={top:[],recent:[],techSales:{}};
+  const seen=new Set();
+  const allRecent=[...(a.recent||[]),...(b.recent||[])].sort((x,y)=>(y.ts||0)-(x.ts||0));
+  for(const e of allRecent){ const k=(e.ts||0)+"|"+(e.name||"")+"|"+(e.score||0); if(!seen.has(k)){ seen.add(k); out.recent.push(e); } if(out.recent.length>=10) break; }
+  const allTop=[...(a.top||[]),...(b.top||[]),...(a.recent||[]),...(b.recent||[])].sort((x,y)=>(y.score||0)-(x.score||0));
+  const seenT=new Set();
+  for(const e of allTop){ const k=(e.ts||0)+"|"+(e.score||0)+"|"+(e.name||""); if(!seenT.has(k)){ seenT.add(k); out.top.push(e); } if(out.top.length>=5) break; }
+  const ts={};
+  for(const src of [a.techSales||{}, b.techSales||{}]){ for(const k in src){ const e=ts[k]||{sales:0,jobs:0,games:0}; e.sales+=src[k].sales||0; e.jobs+=src[k].jobs||0; e.games+=src[k].games||0; ts[k]=e; } }
+  out.techSales=ts; return out;
+}
+function importScores(input){
+  const file=input.files && input.files[0]; if(!file) return;
+  const r=new FileReader();
+  r.onload=()=>{ try{
+    const incoming=JSON.parse(r.result);
+    if(!incoming || (!incoming.top && !incoming.recent && !incoming.techSales)) throw 0;
+    store(mergeData(load(), incoming)); render();
+    alert("Imported and merged. Standings now include the shared scores.");
+  }catch(e){ alert("Could not read that file \u2014 pick a VTP_Dispatch_Scores.json export."); }
+  input.value=""; };
+  r.readAsText(file);
+}
+function clearScores(){
+  if(confirm("Clear ALL scores and technician totals saved in THIS browser? This cannot be undone.")){ localStorage.removeItem(LS_KEY); render(); }
+}
+function money(n){ return "$"+Math.round(n).toLocaleString(); }
+function rcell(i){ const c=i===0?"r1":i===1?"r2":i===2?"r3":""; return `<td class="rankcell ${c}">${i+1}</td>`; }
+function timeAgo(ts){ if(!ts) return ""; const s=(Date.now()-ts)/1000; if(s<60)return"just now"; if(s<3600)return Math.floor(s/60)+"m ago"; if(s<86400)return Math.floor(s/3600)+"h ago"; return Math.floor(s/86400)+"d ago"; }
+
+function render(){
+  const d=load();
+  // Top 5
+  let t=(d.top||[]).slice(0,5).map((e,i)=>`<tr>${rcell(i)}<td class="name">${esc(e.name)}</td><td class="num">$${e.score.toLocaleString()}</td><td>Day ${e.day}</td><td>${esc(e.diff||"")}</td></tr>`).join("");
+  $("#top").innerHTML = t
+    ? `<table><thead><tr><th>#</th><th>Name</th><th>Score</th><th>Reached</th><th>Mode</th></tr></thead><tbody>${t}</tbody></table>`
+    : `<div class="empty">No scores yet — play a shift to set the pace.</div>`;
+  // Recent 10
+  let r=(d.recent||[]).slice(0,10).map((e)=>`<tr><td class="name">${esc(e.name)}</td><td class="num">$${e.score.toLocaleString()}</td><td>Day ${e.day}</td><td>${esc(e.diff||"")}</td><td style="color:var(--muted)">${timeAgo(e.ts)}</td></tr>`).join("");
+  $("#recent").innerHTML = r
+    ? `<table><thead><tr><th>Name</th><th>Score</th><th>Reached</th><th>Mode</th><th>When</th></tr></thead><tbody>${r}</tbody></table>`
+    : `<div class="empty">No plays recorded yet.</div>`;
+  // Tech sales
+  const ts=d.techSales||{};
+  const arr=Object.keys(ts).map(k=>({name:k,...ts[k]})).sort((a,b)=>b.sales-a.sales);
+  let tr=arr.map((e,i)=>`<tr>${rcell(i)}<td class="name">${esc(e.name)}</td><td class="num">${money(e.sales)}</td><td>${e.jobs}</td><td>${e.games}</td><td class="num">${money(e.sales/Math.max(1,e.jobs))}</td></tr>`).join("");
+  $("#techs").innerHTML = tr
+    ? `<table><thead><tr><th>#</th><th>Technician</th><th>Total Sales</th><th>Jobs</th><th>Shifts</th><th>Avg Ticket</th></tr></thead><tbody>${tr}</tbody></table>`
+    : `<div class="empty">No technician sales recorded yet.</div>`;
+}
+render();
+</script>
+</body>
+</html>

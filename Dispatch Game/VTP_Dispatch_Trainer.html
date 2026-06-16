@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VTP Dispatch — Win the Board</title>
+<style>
+  :root{
+    --black:#000000; --white:#FFFFFF; --ink:#0A0A0A; --body:#1F2937;
+    --muted:#6B7280; --label:#9CA3AF; --rule:#D1D5DB; --surface:#F9FAFB;
+    --gold:#B8860B; --gold-light:#D4A437; --gold-bg:#FAF5E8; --gold-text:#7C5E10;
+    --green:#15803D; --green-bg:#ECFDF5; --green-text:#14532D;
+    --red:#B91C1C; --red-bg:#FEF2F2; --red-text:#991B1B; --red-dark:#1F0808;
+    --board:#11161d;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+    background:#0b0e13; color:var(--body); overflow:hidden; user-select:none;
+  }
+  button{font-family:inherit;cursor:pointer}
+  .caps{letter-spacing:.12em;text-transform:uppercase}
+
+  /* ---------- Top bar ---------- */
+  #topbar{
+    height:62px; background:var(--black); color:var(--white);
+    display:flex; align-items:center; gap:20px; padding:0 18px; border-bottom:2px solid var(--gold);
+  }
+  .brand{display:flex;flex-direction:column;line-height:1.1}
+  .brand .b1{font-weight:800;font-size:15px;letter-spacing:.04em}
+  .brand .b2{font-size:9px;color:var(--gold-light);letter-spacing:.22em;font-weight:600}
+  .stat{display:flex;flex-direction:column;align-items:center;min-width:62px}
+  .stat .lab{font-size:8.5px;color:var(--label);letter-spacing:.14em;font-weight:600;text-transform:uppercase}
+  .stat .val{font-size:18px;font-weight:800;color:var(--white);font-variant-numeric:tabular-nums}
+  .stat .val.gold{color:var(--gold-light)}
+  .combo .val{color:var(--gold-light)}
+  #wtd-wrap{flex:1;max-width:340px;display:flex;flex-direction:column;gap:3px}
+  #wtd-top{display:flex;justify-content:space-between;font-size:9px;color:var(--label);letter-spacing:.1em;font-weight:600}
+  #wtd-top b{color:var(--white)}
+  #wtd-bar{height:9px;background:#2a2f37;border-radius:5px;overflow:hidden}
+  #wtd-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--gold),var(--gold-light));transition:width .4s}
+  #strikes{display:flex;gap:5px;align-items:center}
+  .strike{width:15px;height:15px;border-radius:50%;border:2px solid var(--red);background:transparent}
+  .strike.lit{background:var(--red);box-shadow:0 0 8px var(--red)}
+  #pauseBtn,#muteBtn{background:#1b1f27;border:1px solid #333;color:#ccc;border-radius:6px;padding:7px 11px;font-size:11px;font-weight:700}
+  #pauseBtn:hover,#muteBtn:hover{background:#262b34}
+
+  /* ---------- Layout (techs LEFT, calls RIGHT) ---------- */
+  #game{display:flex;height:calc(100% - 62px)}
+  #boardCol{flex:1;display:flex;flex-direction:column;background:var(--board);min-width:0}
+  #queueCol{
+    width:372px; background:#0e1217; border-left:1px solid #1d232c;
+    display:flex;flex-direction:column; flex-shrink:0;
+  }
+  .colhead{
+    padding:12px 16px; background:var(--black); color:var(--white);
+    font-size:12px;font-weight:800;letter-spacing:.12em; display:flex;justify-content:space-between;align-items:center;
+    border-bottom:1px solid var(--gold);
+  }
+  .colhead .cnt{font-size:11px;color:var(--gold-light)}
+  #queue{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:11px}
+  #boardWrap{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:11px}
+  #ticker{flex-shrink:0;height:50px;background:#0b0f14;border-top:2px solid var(--gold);display:flex;flex-direction:row;align-items:center;gap:8px;padding:0 12px;overflow:hidden}
+  #tickerHint{margin:0 auto;color:#3a424d;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+  .tk{flex-shrink:0;font-size:14px;font-weight:800;color:#fff;padding:7px 14px;border-radius:9px;white-space:nowrap;animation:tkin .22s;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+  @keyframes tkin{from{transform:translateX(-14px);opacity:0}to{transform:none;opacity:1}}
+  .tk.good{background:var(--green)} .tk.great{background:linear-gradient(90deg,var(--gold),var(--gold-light));color:#3a2c00} .tk.bad{background:var(--red)} .tk.info{background:#374151}
+  #queue::-webkit-scrollbar,#boardWrap::-webkit-scrollbar{width:10px}
+  #queue::-webkit-scrollbar-thumb,#boardWrap::-webkit-scrollbar-thumb{background:#2a313b;border-radius:5px}
+
+  /* ---------- Call cards ---------- */
+  .call{
+    background:var(--white); border-radius:10px; padding:11px 12px; position:relative;
+    border-left:5px solid var(--muted); cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,.4);
+    transition:transform .08s, box-shadow .12s; overflow:hidden;
+  }
+  .call:hover{transform:translateY(-1px);box-shadow:0 3px 10px rgba(0,0,0,.5)}
+  .call.sel{outline:3px solid var(--gold);outline-offset:1px;transform:translateY(-1px)}
+  .call.tier-low{border-left-color:var(--muted)}
+  .call.tier-mid{border-left-color:#2563eb00;border-left-color:var(--gold)}
+  .call.tier-high{border-left-color:var(--green)}
+  .call.tier-premier{border-left-color:var(--red)}
+  .call .crow1{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+  .call .cust{font-weight:800;font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .call .val{font-weight:800;font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .call .prob{font-size:12.5px;color:var(--body);margin:3px 0 5px;font-weight:600}
+  .call .crow2{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+  .pill{font-size:10px;font-weight:800;letter-spacing:.05em;padding:3px 9px;border-radius:11px;text-transform:uppercase}
+  .pill.zone{background:#eef1f4;color:var(--body)}
+  .pill.tier{color:var(--white);font-size:11px;padding:4px 11px}
+  .pill.tier.low{background:var(--muted)} .pill.tier.mid{background:var(--gold)}
+  .pill.tier.high{background:var(--green)} .pill.tier.premier{background:var(--red)}
+  .pill.tag{background:var(--red);color:#fff}
+  .pill.tag.premier{background:var(--gold-text)}
+  .pill.tag.callback{background:#7c2d12}
+  .pill.tag.bigdig{background:#7f1d1d}
+  .call .age{font-weight:800;font-size:13.5px;color:var(--ink);white-space:nowrap;background:var(--surface);border:1px solid var(--rule);padding:3px 9px;border-radius:9px}
+  .pill.cust2{background:#e0e7ff;color:#1e3a8a}
+  .pill.auth{background:#dcfce7;color:#14532d}
+  .pill.auth.no{background:#fee2e2;color:#991b1b}
+  .call.tier-l1{border-left-color:var(--red)}
+  .call.tier-l2{border-left-color:var(--gold)}
+  .call.tier-l3{border-left-color:var(--green)}
+  .pill.tier.l1{background:var(--red)}
+  .pill.tier.l2{background:var(--gold)}
+  .pill.tier.l3{background:var(--green)}
+  .c1r{display:flex;align-items:center;gap:6px;flex-shrink:0}
+  .resched{border:1px solid var(--rule);background:#fff;border-radius:7px;font-size:13px;line-height:1;padding:3px 6px;cursor:pointer}
+  .resched.free{color:var(--green);border-color:#bbf0cf}
+  .resched.free:hover{background:var(--green);color:#fff;border-color:var(--green)}
+  .resched.cost{color:var(--red);border-color:#f3c9c9}
+  .resched.cost:hover{background:var(--red);color:#fff;border-color:var(--red)}
+  .decay{height:5px;background:#e5e7eb;border-radius:3px;margin-top:6px;overflow:hidden}
+  .decay > i{display:block;height:100%;background:var(--green);transition:width .25s linear,background .25s}
+
+  /* ---------- Tech lanes (left) ---------- */
+  .lane{display:flex;align-items:stretch;gap:12px;background:var(--white);border-radius:12px;padding:12px 14px;border:1px solid #d8dde3;box-shadow:0 1px 4px rgba(0,0,0,.3);position:relative;transition:box-shadow .12s,border-color .12s,transform .08s}
+  .lane.target{cursor:pointer;border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),0 6px 16px rgba(0,0,0,.4)}
+  .lane.target:hover{transform:translateY(-1px)}
+  .lane.full{opacity:.97}
+  .lane.disrupt{background:#fdeceb;border-color:#e8b4b4}
+  .lane.disrupt .info{opacity:.5}
+  .downflag{position:absolute;inset:0;z-index:5;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:rgba(254,233,231,.92);border:2.5px dashed var(--red);border-radius:10px;color:var(--red-text);text-transform:uppercase;letter-spacing:.04em}
+  .downflag .dico{font-size:27px;line-height:1}
+  .downflag .dtxt{font-size:15px;font-weight:900}
+  .downflag .dsub{font-size:11.5px;font-weight:800;color:#b45252}
+  .lane.shake{animation:shake .35s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  .lane .info{width:214px;flex-shrink:0;display:flex;flex-direction:column;gap:7px;border-right:1px solid var(--rule);padding-right:12px}
+  .lane .ihead{display:flex;align-items:center;gap:10px}
+  .rank{width:36px;height:36px;border-radius:50%;background:var(--ink);color:#fff;font-weight:900;font-size:16px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .rank.r1{background:linear-gradient(135deg,#caa53d,#f1d784);color:#3a2c00;box-shadow:0 0 0 2px #b8860b}
+  .rank.r2{background:linear-gradient(135deg,#9ca3af,#d7dbe0);color:#222}
+  .rank.r3{background:linear-gradient(135deg,#a9743b,#d69a5c);color:#2a1600}
+  .avatar{width:38px;height:38px;border-radius:50%;background:var(--surface);border:1px solid var(--rule);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;color:var(--body);flex-shrink:0}
+  .tname{font-weight:800;font-size:15px;color:var(--ink);line-height:1.05}
+  .tsub{font-size:10px;color:var(--muted);letter-spacing:.04em;font-weight:700;text-transform:uppercase}
+  .istats{display:flex;gap:16px}
+  .tstat{display:flex;flex-direction:column}
+  .tstat .l{font-size:8.5px;color:var(--label);letter-spacing:.08em;font-weight:700;text-transform:uppercase}
+  .tstat .v{font-size:13.5px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+  .lane .slots{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:9px;min-width:0;position:relative}
+  .slot{border:1.5px dashed #cfd5dc;border-radius:10px;background:var(--surface);display:flex;flex-direction:column;justify-content:center;padding:8px 10px;min-height:74px;position:relative;overflow:hidden}
+  .slot.empty{align-items:center;justify-content:center;color:var(--label);font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase}
+  .slot.filled{border-style:solid;border-color:#d8dde3;background:#fff}
+  .slot.active{border-color:var(--gold);box-shadow:inset 0 0 0 1.5px var(--gold)}
+  .slot.l1{border-left:5px solid var(--red)} .slot.l2{border-left:5px solid var(--gold)} .slot.l3{border-left:5px solid var(--green)}
+  .slot .srow{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  .slot .sval{font-weight:900;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+  .slot .slvl{font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 6px;border-radius:7px;color:#fff;flex-shrink:0}
+  .slvl.l1{background:var(--red)} .slvl.l2{background:var(--gold)} .slvl.l3{background:var(--green)}
+  .slot .sprob{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+  .slot .smeta{font-size:9.5px;font-weight:800;color:var(--gold-text);letter-spacing:.05em;margin-top:3px}
+  .slot .smeta.squeued{color:var(--label)}
+  .slot .sbar{position:absolute;left:0;bottom:0;height:5px;background:var(--gold);width:0%}
+  .badge-dis{position:absolute;top:10px;right:14px;font-size:11px;font-weight:800;color:var(--red-text);background:var(--red-bg);border:1px solid #f3c9c9;padding:3px 9px;border-radius:9px;letter-spacing:.04em}
+  .slot.queued-slot{cursor:pointer}
+  .slot.queued-slot:hover{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+  .slot.held{outline:3px solid var(--gold);outline-offset:1px}
+  .slot .sx{position:absolute;top:4px;right:5px;width:19px;height:19px;border-radius:50%;background:#fff;border:1px solid var(--rule);color:var(--muted);font-size:13px;font-weight:900;display:flex;align-items:center;justify-content:center;line-height:1;cursor:pointer;padding:0}
+  .slot .sx:hover{background:var(--red);color:#fff;border-color:var(--red)}
+
+  /* ---------- Toasts ---------- */
+  #toasts{position:absolute;top:110px;right:16px;left:auto;transform:none;display:flex;flex-direction:column;gap:8px;align-items:stretch;pointer-events:none;z-index:40;width:346px}
+  .toast{padding:11px 16px;border-radius:11px;font-size:14.5px;font-weight:800;color:#fff;box-shadow:0 6px 22px rgba(0,0,0,.55);animation:pop .3s;max-width:100%;text-align:left;line-height:1.3}
+  .toast.bad{font-size:15px}
+  .toast.good{background:var(--green)}
+  .toast.great{background:linear-gradient(90deg,var(--gold),var(--gold-light));color:#3a2c00}
+  .toast.bad{background:var(--red)}
+  .toast.info{background:#374151}
+  @keyframes pop{from{transform:scale(.9) translateY(8px);opacity:0}to{transform:none;opacity:1}}
+
+  /* ---------- Banner ---------- */
+  #banner{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:45;pointer-events:none;text-align:center;opacity:0}
+  #banner.show{animation:banner 1.8s ease-out}
+  #banner .big{font-size:62px;font-weight:900;color:var(--gold-light);letter-spacing:.04em;text-shadow:0 2px 22px rgba(0,0,0,.7)}
+  #banner .sub{font-size:16px;color:#fff;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+  @keyframes banner{0%{opacity:0;transform:translate(-50%,-50%) scale(.7)}18%{opacity:1;transform:translate(-50%,-50%) scale(1)}82%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.05)}}
+  #banner.danger .big{color:#FCA5A5}
+  #banner.danger{filter:drop-shadow(0 0 20px rgba(185,28,28,.6))}
+  #flash{position:absolute;inset:0;z-index:30;pointer-events:none;opacity:0}
+  #flash.bad{animation:flashbad .55s ease-out}
+  #flash.great{animation:flashgreat .6s ease-out}
+  @keyframes flashbad{0%{opacity:0}22%{opacity:1;box-shadow:inset 0 0 220px 70px rgba(185,28,28,.85)}100%{opacity:0}}
+  @keyframes flashgreat{0%{opacity:0}22%{opacity:1;box-shadow:inset 0 0 220px 80px rgba(212,164,55,.8)}100%{opacity:0}}
+  .stat .val.warn{color:#FCA5A5}
+  .initIn.wide{width:250px;letter-spacing:.02em;text-transform:none;font-size:16px;text-align:left;font-weight:700}
+
+  /* ---------- Overlays ---------- */
+  .overlay{position:absolute;inset:0;background:rgba(6,9,13,.93);z-index:60;display:flex;align-items:center;justify-content:center;padding:24px;overflow-y:auto}
+  .overlay.hidden{display:none}
+  .card{background:var(--white);border-radius:16px;max-width:720px;width:100%;padding:0;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6);max-height:92vh;display:flex;flex-direction:column}
+  .card .ch{background:var(--black);color:#fff;padding:22px 30px;border-bottom:3px solid var(--gold)}
+  .card .ch h1{font-size:26px;font-weight:900;letter-spacing:.02em}
+  .card .ch .tag{font-size:10px;color:var(--gold-light);letter-spacing:.24em;font-weight:700;margin-top:3px}
+  .card .cb{padding:24px 30px;overflow-y:auto}
+  .card h2{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink);margin:18px 0 8px;border-bottom:2px solid var(--gold);padding-bottom:5px}
+  .card h2:first-child{margin-top:0}
+  .rules{font-size:13.5px;line-height:1.6;color:var(--body)}
+  .rules b{color:var(--ink)}
+  .rules .ri{display:flex;gap:9px;margin:7px 0;align-items:flex-start}
+  .rules .ri .ic{font-size:16px;flex-shrink:0;width:22px;text-align:center}
+  .btnrow{display:flex;gap:10px;margin-top:8px;flex-wrap:wrap}
+  .btn{border:none;border-radius:9px;padding:13px 26px;font-size:14px;font-weight:800;letter-spacing:.04em}
+  .btn.primary{background:var(--gold);color:#1a1400}
+  .btn.primary:hover{background:var(--gold-light)}
+  .btn.ghost{background:var(--surface);color:var(--body);border:1px solid var(--rule)}
+  .btn.ghost:hover{background:#eef1f4}
+  .grade{display:flex;align-items:center;gap:20px;margin-bottom:6px}
+  .gradeBig{font-size:74px;font-weight:900;line-height:1;width:120px;text-align:center;border-radius:14px;padding:8px 0}
+  .gA{color:#14532d;background:var(--green-bg)} .gB{color:var(--gold-text);background:var(--gold-bg)}
+  .gC{color:#92400e;background:#fff7ed} .gD{color:var(--red-text);background:var(--red-bg)} .gF{color:#fff;background:var(--red)}
+  .scoreLine{font-size:15px;color:var(--body)}
+  .scoreLine .big{font-size:34px;font-weight:900;color:var(--ink);font-variant-numeric:tabular-nums}
+  .dbg{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 22px;margin-top:6px}
+  .dbg .d{display:flex;justify-content:space-between;font-size:13px;border-bottom:1px solid var(--rule);padding:5px 0}
+  .dbg .d .l{color:var(--muted)} .dbg .d .v{font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+  .coach{background:var(--gold-bg);border-left:5px solid var(--gold);border-radius:6px;padding:11px 13px;margin-top:6px;font-size:13px;line-height:1.5;color:var(--gold-text)}
+  .coach b{color:var(--ink)}
+  .lb{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}
+  .lb th{background:var(--black);color:#fff;text-align:left;padding:7px 10px;font-size:10px;letter-spacing:.1em;text-transform:uppercase}
+  .lb td{padding:7px 10px;border-bottom:1px solid var(--rule)}
+  .lb tr.you td{background:var(--gold-bg);font-weight:800}
+  .lb tr:nth-child(even):not(.you) td{background:var(--surface)}
+  .initIn{font-size:22px;font-weight:800;text-transform:uppercase;width:96px;text-align:center;letter-spacing:.3em;padding:8px;border:2px solid var(--gold);border-radius:8px;text-transform:uppercase}
+  .muted{color:var(--muted);font-size:12px}
+  .diffRow{display:flex;gap:8px;margin:4px 0 2px}
+  .diffBtn{flex:1;background:var(--surface);border:2px solid var(--rule);border-radius:9px;padding:10px;text-align:center;font-weight:800;color:var(--body)}
+  .diffBtn.on{border-color:var(--gold);background:var(--gold-bg);color:var(--gold-text)}
+  .diffBtn small{display:block;font-weight:600;font-size:10px;color:var(--muted);margin-top:2px}
+  kbd{background:#1b1f27;color:#ddd;border:1px solid #333;border-radius:4px;padding:1px 6px;font-size:11px;font-family:inherit}
+  /* --- basic small-screen / phone support (landscape recommended) --- */
+  @media (max-width: 860px){
+    #topbar{gap:9px;overflow-x:auto;padding:0 10px}
+    #wtd-wrap{display:none}
+    #game{flex-direction:column}
+    #boardCol{min-height:54%}
+    #queueCol{width:auto;border-left:none;border-top:1px solid #1d232c;max-height:46%}
+    .lane{flex-direction:column;gap:8px}
+    .lane .info{width:auto;border-right:none;border-bottom:1px solid var(--rule);padding-right:0;padding-bottom:8px}
+    .card{max-width:100%}
+  }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <div class="brand"><span class="b1">VTP DISPATCH</span><span class="b2">ESSENTIAL&nbsp;SERVICES</span></div>
+  <div class="stat" style="min-width:96px"><span class="lab">$ Converted</span><span class="val gold" id="ui-score">$0</span></div>
+  <div class="stat combo"><span class="lab">Combo</span><span class="val" id="ui-combo">x1</span></div>
+  <div class="stat"><span class="lab">Time</span><span class="val" id="ui-time">3:00</span></div>
+  <div id="wtd-wrap">
+    <div id="wtd-top"><span>WIN-THE-DAY &middot; DAY <b id="ui-day">1</b></span><span><b id="ui-wtdcur">$0</b> / <span id="ui-wtdgoal">$0</span></span></div>
+    <div id="wtd-bar"><div id="wtd-fill"></div></div>
+  </div>
+  <div class="stat"><span class="lab">Strikes</span><div id="strikes"></div></div>
+  <button id="muteBtn">🔊</button>
+  <button id="pauseBtn">❚❚ Pause</button>
+</div>
+
+<div id="game">
+  <div id="boardCol">
+    <div class="colhead"><span>BATTING ORDER &middot; DISPATCH LANES</span><span class="cnt" id="ui-avail">0 open slots</span></div>
+    <div id="boardWrap"></div>
+    <div id="ticker"><span id="tickerHint">— dispatch board live —</span></div>
+  </div>
+  <div id="queueCol">
+    <div class="colhead"><span>INCOMING CALLS</span><span class="cnt" id="ui-qcount">0 waiting</span></div>
+    <div id="queue"></div>
+  </div>
+</div>
+
+<div id="flash"></div>
+<div id="banner"><div class="big" id="bannerBig"></div><div class="sub" id="bannerSub"></div></div>
+
+<!-- START -->
+<div class="overlay" id="startOverlay">
+  <div class="card">
+    <div class="ch"><h1>VTP DISPATCH — Win the Board</h1><div class="tag">DISPATCHER TRAINING SIMULATOR &middot; PLUMBING / SEWER / DRAIN</div></div>
+    <div class="cb">
+      <div class="rules">
+        <p style="margin-bottom:8px">A <b>3-minute shift</b>: get the <b>right call</b> to the <b>right tech</b>, fast. Revenue is king.</p>
+        <div class="ri"><span class="ic">🎯</span><span><b>Dispatch:</b> click a call on the right, then a <b>tech lane</b> on the left. Stack up to <b>3 jobs</b> per tech — worked highest value first.</span></div>
+        <div class="ri"><span class="ic">🔄</span><span><b>Re-slot:</b> a job that hasn't started can be <b>moved</b> (click it, then a lane) or <b>unassigned</b> with the ✕.</span></div>
+        <div class="ri"><span class="ic">⛔</span><span><b>Shift ends</b> at 3 minutes — or on <b>3 strikes</b> (an expired Level 1, an ignored callback, or an overflowing board).</span></div>
+        <p style="margin:11px 0 5px;font-weight:800">Tips for a high score</p>
+        <div class="ri"><span class="ic">💰</span><span><b>Level 1 → your strongest available tech.</b> Push Level 3 work to weaker techs and keep your closers open for the big tickets.</span></div>
+        <div class="ri"><span class="ic">🍽️</span><span><b>All small jobs? Still feed your top guys</b> — they close more on anything. Free them up the moment a Level 1 lands.</span></div>
+        <div class="ri"><span class="ic">🔥</span><span><b>Move fast &amp; chain good calls.</b> Urgent calls decay, and back-to-back good matches build a <b>combo</b> that multiplies your score.</span></div>
+      </div>
+
+      <h2>Difficulty</h2>
+      <div class="diffRow" id="diffRow">
+        <div class="diffBtn" data-d="rookie">ROOKIE<small>Slower calls, forgiving</small></div>
+        <div class="diffBtn on" data-d="pro">PRO<small>Recommended</small></div>
+        <div class="diffBtn" data-d="master">MASTER<small>Relentless, fast decay</small></div>
+      </div>
+      <div class="btnrow">
+        <button class="btn primary" id="startBtn">▶ Start Shift</button>
+        <a class="btn ghost" href="VTP_Dispatch_Standings.html" target="_blank" style="text-decoration:none">📊 Standings</a>
+        <span class="muted" style="align-self:center">3-min shift · <kbd>Space</kbd> pauses · <kbd>1–6</kbd> dispatch · <kbd>Esc</kbd> clears · <b>v1.0</b></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- GAME OVER -->
+<div class="overlay hidden" id="overOverlay">
+  <div class="card">
+    <div class="ch"><h1 id="overTitle">SHIFT OVER</h1><div class="tag" id="overTag">END-OF-SHIFT DEBRIEF</div></div>
+    <div class="cb" id="overBody"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   VTP DISPATCH — Win the Board
+   Single-file dispatcher training arcade game.
+============================================================ */
+
+/* ---------- Data: technicians (named plumbing personas) ---------- */
+const TECH_POOL = [
+  {name:"Marcus Hale",   av:"MH"}, {name:"Diego Ramos",   av:"DR"},
+  {name:"Tyrese Boone",  av:"TB"}, {name:"Cody Whitman",  av:"CW"},
+  {name:"Sal Provenzano",av:"SP"}, {name:"Aaron Kessler", av:"AK"},
+  {name:"Reggie Vance",  av:"RV"}, {name:"Luis Ferrante", av:"LF"},
+  {name:"Nate Brooks",   av:"NB"}, {name:"Omar Siddiqui", av:"OS"},
+];
+const ZONES = ["North","South","East","West","Central"];
+const OPPOSITE = {North:"South",South:"North",East:"West",West:"East",Central:null};
+
+/* ---------- Data: VTP Dispatch Call Grader model ----------
+   Source: "VTP Dispatch Call Grader" (SharePoint, Jun 2026).
+   Call strength = home age + authorization + issue + customer history,
+   summed, floored at 1, run through the grade curve => grade 2..10.
+     Grade 7-10 = LEVEL 1 (Urgent)   -> top techs ONLY   (high value)
+     Grade 4-6  = LEVEL 2 (Medium)   -> proven mid-tier
+     Grade 2-3  = LEVEL 3 (Standard) -> newest/developing (low value)        */
+const HOME_AGE = [
+  {label:"1–10 yrs",  sub:"2016–2026",   pts:0},
+  {label:"11–20 yrs", sub:"2006–2015",   pts:1},
+  {label:"21–30 yrs", sub:"1996–2005",   pts:2},
+  {label:"31–40 yrs", sub:"1986–1995",   pts:3},
+  {label:"40+ yrs",   sub:"1985 & older",pts:4},
+];
+const AUTH = [
+  {label:"Authorized",    short:"Auth: Yes",   pts:2},
+  {label:"Remote OK",     short:"Auth: Phone", pts:1},
+  {label:"Not authorized",short:"Auth: No",    pts:-1},
+];
+const CUSTOMER = [
+  {label:"New · Residential",      short:"New Res",    pts:2},
+  {label:"Existing · Residential", short:"Existing",   pts:1},
+  {label:"Commercial",             short:"Commercial", pts:-1},
+  {label:"Landlord / Tenant",      short:"Landlord",   pts:-2},
+];
+/* problem: pts = grader weight; cat = drain|plumb; desig = code letter; rev = baseline ticket $.
+   VTP targets ~60% drain / 40% plumbing, and drain calls carry a bit more value. */
+const PROBLEMS = [
+  // ---- DRAIN (~60% of calls, value bumped) ----
+  {p:"Mainline Clog – Multiple Drains",  pts:3,  cat:"drain", desig:"D", rev:1650, force:"l1"},
+  {p:"Hydro-Jetting – Grease / Roots",   pts:3,  cat:"drain", desig:"D", rev:1500},
+  {p:"Sewer Camera & Locate",            pts:2,  cat:"drain", desig:"D", rev:560},
+  {p:"Toilet Stoppage / Pulled Toilet",  pts:2,  cat:"drain", desig:"D", rev:480},
+  {p:"Kitchen Clog",                     pts:2,  cat:"drain", desig:"D", rev:460},
+  {p:"Laundry / Floor Drain Backup",     pts:2,  cat:"drain", desig:"D", rev:520},
+  {p:"Secondary / Single Drain Clog",    pts:2,  cat:"drain", desig:"D", rev:430},
+  // ---- PLUMBING (~40% of calls) ----
+  {p:"Water Heater / No Hot Water",      pts:1,  cat:"plumb", desig:"W", rev:1900},
+  {p:"Active Leak / Low Water Pressure", pts:2,  cat:"plumb", desig:"W", rev:1450, force:"l1"},
+  {p:"RO System / Water Softener",       pts:1,  cat:"plumb", desig:"W", rev:1500},
+  {p:"Gas Line",                         pts:-1, cat:"plumb", desig:"M", rev:520, force:"l3"},
+  {p:"Fixture / Faucet",                 pts:0,  cat:"plumb", desig:"M", rev:340, force:"l3"},
+  {p:"Health & Safety Inspection",       pts:0,  cat:"plumb", desig:"M", rev:200, force:"l3"},
+  {p:"Estimate ONLY / No Issue",         pts:0,  cat:"plumb", desig:"M", rev:150, force:"l3"},
+];
+const DRAIN_PROBLEMS = PROBLEMS.filter(p=>p.cat==="drain");
+const PLUMB_PROBLEMS = PROBLEMS.filter(p=>p.cat==="plumb");
+const DRAIN_SHARE = 0.65;  // VTP target: ~65% drain / 35% plumbing
+function pickProblem(){ return (Math.random()<DRAIN_SHARE ? pick(DRAIN_PROBLEMS) : pick(PLUMB_PROBLEMS)); }
+const ADJUST_MAP = {1:2,2:3,3:4,4:5,5:6,6:7,7:8,8:8,9:9,10:10,11:10};
+function adjustGrade(g){ return (g in ADJUST_MAP)?ADJUST_MAP[g]:g; }
+function levelOf(grade){ if(grade>=7)return"l1"; if(grade>=4)return"l2"; return"l3"; }
+const LEVEL_INFO = {
+  l1:{name:"LEVEL 1", pr:"URGENT",   guide:"Top techs ONLY"},
+  l2:{name:"LEVEL 2", pr:"MEDIUM",   guide:"Proven mid-tier"},
+  l3:{name:"LEVEL 3", pr:"STANDARD", guide:"Newest / developing"},
+};
+const LEVEL_RANK = {l3:0,l2:1,l1:2};
+
+const FIRST=["Karen","Robert","Maria","James","Linda","David","Patricia","Mike","Susan","Frank","Donna","Greg","Nancy","Paul","Angela","Carlos","Beth","Hank","Rosa","Ted","Joan","Phil","Tina","Wade"];
+const LAST=["Johnson","Miller","Garcia","Nguyen","Smith","Brown","Davis","Wilson","Martinez","Clark","Lewis","Walker","Hall","Young","Allen","Reyes","Foster","Price","Russo","Day","Webb","Cole"];
+
+/* ---------- Difficulty presets ---------- */
+const DIFF = {
+  rookie:{spawnBase:4200,spawnMin:2100,decayMult:1.55,disruptEvery:24000,floodChance:.18,strikesAllowed:3,wtdBase:12000,name:"Rookie"},
+  pro:   {spawnBase:3200,spawnMin:1450,decayMult:1.0, disruptEvery:17000,floodChance:.26,strikesAllowed:3,wtdBase:16000,name:"Pro"},
+  master:{spawnBase:2400,spawnMin:1050,decayMult:.72, disruptEvery:12000,floodChance:.34,strikesAllowed:3,wtdBase:20000,name:"Master"},
+};
+
+/* ---------- Game state ---------- */
+let G = null;
+let diff = "pro";
+let muted = false;
+let lastName = "";
+try{ const _st=JSON.parse(localStorage.getItem("vtp_dispatch_settings")||"{}");
+  if(_st.diff) diff=_st.diff; if(typeof _st.muted==="boolean") muted=_st.muted; if(_st.name) lastName=_st.name; }catch(e){}
+function saveSettings(){ try{ localStorage.setItem("vtp_dispatch_settings",JSON.stringify({diff,muted,name:lastName})); }catch(e){} }
+const QUEUE_MAX = 8;
+
+function rnd(a,b){return a+Math.random()*(b-a);}
+function rint(a,b){return Math.floor(rnd(a,b+1));}
+function pick(arr){return arr[rint(0,arr.length-1)];}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function money(n){return "$"+Math.round(n).toLocaleString();}
+
+function newGame(){
+  // pick 6 techs
+  const pool=[...TECH_POOL].sort(()=>Math.random()-.5).slice(0,6);
+  const techs = pool.map((t,i)=>{
+    const avgTicket = rint(280,920); // base avg ticket $
+    const closing   = rint(38,86);   // closing rate %
+    return {
+      id:i, name:t.name, av:t.av, zone:pick(ZONES),
+      avgTicket, closing,
+      stack:[],      // up to 3 jobs; stack[0] is active
+      disrupt:null,  // {type,endAt,len} when away
+      jobsToday:0, revenueToday:0,
+    };
+  });
+  computeBattingOrder(techs);
+  const d = DIFF[diff];
+  G = {
+    techs, calls:[], nextCallId:1,
+    score:0, booked:0, combo:1, bestCombo:1,
+    strikes:0, strikesAllowed:d.strikesAllowed,
+    day:1, wtdGoal:d.wtdBase, wtdCur:0,
+    elapsed:0, lastSpawn:0, spawnGap:d.spawnBase,
+    lastDisrupt:6000, duration:180000,
+    paused:false, over:false,
+    // stats
+    dispatched:0, perfectDispatches:0, burns:0, expired:0, rescheduled:0,
+    callbacksHandled:0, callbacksMissed:0, zeroDollar:0,
+    missedRevenue:0, totalPotential:0,
+    selected:null, held:null,
+    d,
+  };
+  renderStrikes();
+}
+
+/* batting order = 0.9*norm(avgTicket) + 0.1*norm(closing); rank 1 = best */
+function computeBattingOrder(techs){
+  const ats = techs.map(t=>t.avgTicket), cls = techs.map(t=>t.closing);
+  const aMin=Math.min(...ats),aMax=Math.max(...ats),cMin=Math.min(...cls),cMax=Math.max(...cls);
+  const nz=(v,mn,mx)=> mx>mn ? (v-mn)/(mx-mn) : .5;
+  techs.forEach(t=>{ t.boScore = .9*nz(t.avgTicket,aMin,aMax) + .1*nz(t.closing,cMin,cMax); });
+  techs.sort((a,b)=> b.boScore - a.boScore);
+  techs.forEach((t,i)=> t.rank=i+1);
+}
+
+/* ---------- Call generation (graded like the VTP Call Grader) ---------- */
+function gradeCall(homeAge,auth,problem,customer){
+  const total = homeAge.pts + auth.pts + problem.pts + customer.pts;
+  const grade = adjustGrade(Math.max(1,total));   // 2..10
+  return {grade, level:levelOf(grade)};
+}
+function makeCall(opts={}){
+  let homeAge,auth,problem,customer,g;
+  // bias toward requested strength; otherwise fully random intake
+  for(let tries=0; tries<16; tries++){
+    homeAge  = pick(HOME_AGE);
+    auth     = pick(AUTH);
+    problem  = pickProblem();
+    customer = pick(CUSTOMER);
+    g = gradeCall(homeAge,auth,problem,customer);
+    const lv = problem.force || g.level;
+    if(opts.forceLow && lv!=="l3") continue;
+    if(opts.forceBig && lv!=="l1") continue;
+    break;
+  }
+  // pinned levels: mainline + active leak ALWAYS Level 1; gas line + minor plumbing ALWAYS Level 3
+  const level = problem.force || g.level;
+  let grade = g.grade;
+  if(problem.force==="l1") grade=rint(8,10);
+  else if(problem.force==="l3") grade=rint(2,3);
+
+  // baseline ticket $ derived from grade context (older/authorized/new-res => bigger ticket)
+  let value = Math.round( problem.rev * (0.55 + (grade-2)/8*1.15) * rnd(0.85,1.2) /5 )*5;
+  // a multi-drain mainline in an older home can convert to a sewer line replacement
+  let bigDig=false;
+  if(level==="l1" && problem.p.includes("Mainline") && Math.random()<.4){ bigDig=true; value=Math.round(value*rnd(2.6,4.2)/50)*50; }
+
+  let premier=false, callback=false;
+  if(level==="l1" && !bigDig && Math.random()<.30) premier=true;                       // premium lead source
+  if(!opts.noCallback && (level==="l3"||level==="l2") && Math.random()<.10) callback=true;
+
+  // patience (ms) — Level 1 urgent decays fast; Level 3 standard is patient
+  let patience;
+  if(level==="l1") patience=rnd(19000,26000);
+  else if(level==="l2") patience=rnd(28000,40000);
+  else patience=rnd(36000,52000);
+  if(premier||bigDig) patience*=.72;
+  if(callback) patience=rnd(16000,22000);
+  if(auth.pts<0) patience*=.9;                                                          // unauthorized cools faster
+  patience *= G.d.decayMult;
+
+  return {
+    id:G.nextCallId++, cust:pick(FIRST)+" "+pick(LAST),
+    prob:problem.p, homeAge, auth, customer,
+    grade, tier:level, bigDig,
+    value, zone:pick(ZONES),
+    premier, callback,
+    born:G.elapsed, patience, expireAt:G.elapsed+patience,
+  };
+}
+
+function spawnCall(opts){
+  if(G.calls.length>=QUEUE_MAX+4){ return; } // hard ceiling to avoid runaway
+  G.calls.push(makeCall(opts));
+  renderQueue();
+}
+
+/* ---------- Dispatch logic & scoring ---------- */
+function availableTechs(){ return G.techs.filter(t=>t.stack.length<3 && !t.disrupt); }
+function openSlots(){ return G.techs.reduce((s,t)=>s+(3-t.stack.length),0); }
+
+function insertJob(tech, job){
+  if(tech.stack.length && tech.stack[0].started){
+    const active=tech.stack[0];
+    const pending=tech.stack.slice(1); pending.push(job); pending.sort((a,b)=>b.value-a.value);
+    tech.stack=[active, ...pending].slice(0,3);
+  } else {
+    tech.stack.push(job); tech.stack.sort((a,b)=>b.value-a.value); tech.stack=tech.stack.slice(0,3);
+  }
+}
+
+// Compute (don't credit) the outcome of running this job on this tech, given the board now.
+function recomputePreview(tech, job){
+  const call=job.call, N=G.techs.length;
+  const closePower = 0.6 + 0.4*((N - tech.rank)/(N-1));            // rank1 closes most
+  const cp = closePower * (0.85 + 0.15*(tech.closing/100));
+  // --- ALLOCATION: call LEVEL vs tech STRENGTH tier (absolute) + waivers ---
+  const tierTop = Math.max(1, Math.round(N/3));
+  const tt = tech.rank<=tierTop ? "top" : tech.rank<=tierTop*2 ? "mid" : "low";
+  const MATRIX = { l1:{top:1.35,mid:1.05,low:0.80}, l2:{top:1.00,mid:1.30,low:1.10}, l3:{top:0.85,mid:1.10,low:1.30} };
+  let allocMult = MATRIX[call.tier][tt];
+  const LR={l3:0,l2:1,l1:2};
+  let badKind=null;
+  const betterWaiting = G.calls.some(c=> c!==call && LR[c.tier] > LR[call.tier]);
+  if(tt==="top" && call.tier!=="l1"){ if(betterWaiting) badKind="tieup"; else allocMult=Math.max(allocMult,1.15); }
+  const strongerFree = G.techs.some(t=> t.rank<tech.rank && t.stack.length<3 && !t.disrupt);
+  if(tt!=="top" && call.tier==="l1"){ if(strongerFree) badKind="underuse"; else allocMult=Math.max(allocMult,1.18); }
+  let zoneNote="";
+  if(call.tier!=="l1"){ if(tech.zone===call.zone) zoneNote="in-zone"; else if(OPPOSITE[tech.zone]===call.zone) zoneNote="cross-town"; }
+  let cbHandled=false;
+  if(call.callback){ if(tech.rank<=4){ cbHandled=true; } else { allocMult*=0.7; badKind=badKind||"callback"; } }
+  // --- DOLLARS CONVERTED: how much of the ticket actually closes ---
+  let speed=job.speed; if(zoneNote==="cross-town") speed*=0.93;
+  const matchConv = allocMult>=1.18 ? 1.12 : allocMult>=0.95 ? 1.00 : 0.60;   // mismatch sells scared
+  const speedConv = speed>=1.2 ? 1.00 : speed>=1.05 ? 0.95 : speed>=0.9 ? 0.88 : 0.75;
+  let conv = cp * matchConv * speedConv;
+  if(zoneNote==="in-zone") conv*=1.02;
+  const baseConvert = call.value * conv;     // dollars (momentum applied at job start)
+  const isZero = matchConv<=0.6;
+  const first=tech.name.split(" ")[0], prob=job.prob, L=LEVEL_INFO[call.tier].name;
+  let kind,msg,perfect=false;
+  if(allocMult>=1.18){ perfect=true; kind=(call.tier==="l1")?"great":"good";
+    msg=`${call.tier==="l1"?"\uD83D\uDCB0 ":"\u2705 "}#${tech.rank} ${first} \u2192 ${L} ${prob}${zoneNote==="in-zone"?" \u00B7 in-zone":""}`;
+  } else if(allocMult>=0.95){ kind="good"; msg=`\uD83D\uDC4D #${tech.rank} ${first} \u2192 ${L} ${prob}`; }
+  else {
+    kind="bad";
+    if(badKind==="tieup") msg=`\uD83D\uDCC9 Tied up #${tech.rank} on a ${L} while bigger work is waiting.`;
+    else if(badKind==="underuse") msg=`\uD83D\uDCC9 ${L} ${prob} on a weaker tech \u2014 a stronger tech was open.`;
+    else if(badKind==="callback") msg=`\uD83D\uDCC9 Callback to #${tech.rank} \u2014 route recalls to a rank 1-4 tech.`;
+    else msg=`\uD83D\uDCC9 ${L} ${prob} to #${tech.rank} \u2014 weak close.`;
+  }
+  job.preview={baseConvert,kind,msg,isZero,perfect,cbHandled,badKind};
+}
+
+
+function assignJob(call, tech){
+  if(tech.stack.length>=3){ shake(tech.id); return; }
+  const remFrac=(call.expireAt-G.elapsed)/call.patience;
+  const speed = remFrac>.66?1.2 : remFrac>.4?1.05 : remFrac>.18?0.9 : 0.72;
+  const lenMs = Math.round(rnd(7000,10500) + LEVEL_RANK[call.tier]*3500);
+  const job = {call, value:call.value, tier:call.tier, prob:shortProb(call.prob), len:lenMs, speed,
+               started:false, startAt:0, endAt:0, bigDig:call.bigDig, preview:null};
+  recomputePreview(tech, job);
+  insertJob(tech, job);
+  G.calls = G.calls.filter(c=>c.id!==call.id);
+  if(G.selected===call.id) G.selected=null;
+  renderAll();
+}
+
+function startJob(tech, job){
+  const pv = job.preview || {baseConvert:0,kind:"good",msg:"",isZero:false,perfect:false,cbHandled:false,badKind:null};
+  const momentum = 1 + Math.min(Math.max(G.combo-1,0),5)*0.04;   // hot streak: +4%/level, max +20%
+  const booked = Math.round(pv.baseConvert * momentum);
+  G.dispatched++; G.totalPotential += job.value;
+  G.booked += booked; G.wtdCur += booked; G.score = G.booked;
+  tech.jobsToday++; tech.revenueToday += booked;
+  if(pv.kind==="great"||pv.kind==="good"){ if(pv.perfect) G.perfectDispatches++; G.combo=Math.min(G.combo+1,6); }
+  else { G.combo=1; G.burns++; if(pv.badKind==="underuse") G.missedRevenue+=Math.round(job.value*0.3); }
+  if(pv.isZero) G.zeroDollar++;
+  if(pv.cbHandled) G.callbacksHandled++;
+  if(pv.msg){ toast(`+${money(booked)}  ${pv.msg}`, pv.kind); beep(pv.kind); }
+  if(pv.kind==="great"){ flash("great"); if(job.bigDig) showBanner("SEWER WON!", money(booked)+" converted"); }
+  checkWinTheDay();
+}
+
+
+function pickUpJob(techId, ji){
+  const t=G.techs.find(x=>x.id===techId); if(!t) return;
+  const job=t.stack[ji]; if(!job || job.started) return;
+  if(G.held && G.held.job===job){ G.held=null; } else { G.held={job, fromTech:techId}; G.selected=null; }
+  renderAll();
+}
+
+function unassignJob(techId, ji){
+  const t=G.techs.find(x=>x.id===techId); if(!t) return;
+  const job=t.stack[ji]; if(!job || job.started) return;
+  t.stack.splice(ji,1);
+  const c=job.call; c.born=G.elapsed; c.expireAt=G.elapsed+Math.max(8000, Math.round(c.patience*0.55));
+  G.calls.push(c);
+  if(G.held && G.held.job===job) G.held=null;
+  toast("\u21A9 Unassigned \u2014 back in the queue.","info");
+  renderAll();
+}
+
+function tryMove(toTechId){
+  if(!G.held) return;
+  const job=G.held.job;
+  const from=G.techs.find(x=>x.id===G.held.fromTech);
+  const to=G.techs.find(x=>x.id===toTechId);
+  if(!to||!from||job.started){ G.held=null; renderAll(); return; }
+  if(to.id===from.id){ G.held=null; renderAll(); return; }
+  if(to.stack.length>=3){ shake(to.id); toast("Stack full \u2014 pick another tech.","bad"); return; }
+  const idx=from.stack.indexOf(job); if(idx>=0) from.stack.splice(idx,1);
+  insertJob(to, job);
+  recomputePreview(to, job);
+  G.held=null;
+  toast("\u27A1 Moved to #"+to.rank+" "+to.name.split(" ")[0]+".","good");
+  renderAll();
+}
+
+function onLaneClick(techId){
+  const t=G.techs.find(x=>x.id===techId); if(!t) return;
+  if(G.held){ tryMove(techId); return; }
+  if(G.selected){
+    if(t.stack.length>=3){ shake(techId); toast("Stack full \u2014 3 jobs already.","bad"); return; }
+    const call=G.calls.find(c=>c.id===G.selected);
+    if(call) assignJob(call, t);
+    return;
+  }
+  toast("Pick a call (right) or a queued job to move \u261D\uFE0F","info");
+}
+
+
+function shortProb(p){ return p.replace(/\s*\(.*\)/,"").toLowerCase(); }
+
+// Reschedule a waiting call to clear the board. Free for Level 3; Level 1/2 cost points (lost revenue).
+function rescheduleCall(id){
+  const c=G.calls.find(x=>x.id===id); if(!c) return;
+  G.calls=G.calls.filter(x=>x.id!==id);
+  if(G.selected===id) G.selected=null;
+  if(G.held && G.held.job && G.held.job.call===c) G.held=null;
+  G.rescheduled=(G.rescheduled||0)+1;
+  if(c.tier==="l3"){
+    toast("\uD83D\uDDD3 Rescheduled a Level 3 \u2014 room made on the board.","info");
+  } else if(c.tier==="l2"){
+    G.combo=1; G.missedRevenue+=c.value;
+    toast("\uD83D\uDDD3 Rescheduled a LEVEL 2 \u2014 lost a real ticket (hurts your grade).","bad"); beep("bad");
+  } else {
+    G.combo=1; G.missedRevenue+=c.value;
+    toast("\uD83D\uDDD3 Rescheduled a LEVEL 1 \u2014 big money left on the table.","bad"); flash("bad"); beep("bad");
+  }
+  renderAll();
+}
+
+function checkWinTheDay(){
+  if(G.wtdCur>=G.wtdGoal){
+    const over = G.wtdCur-G.wtdGoal;
+    G.score += 500 + G.day*100;
+    G.day++;
+    G.wtdCur = over; // carry overflow
+    G.wtdGoal = Math.round(G.wtdGoal*1.18/100)*100;
+    showBanner("WIN THE DAY!","Day "+(G.day-1)+" cleared · +"+(500+(G.day-1)*100)+" bonus");
+    beep("great");
+    // ramp difficulty: faster spawns
+    G.spawnGap = Math.max(G.d.spawnMin, G.spawnGap-180);
+  }
+}
+
+/* ---------- Strikes ---------- */
+function addStrike(reason){
+  G.strikes++; G.combo=1;
+  renderStrikes();
+  toast("⛔ STRIKE "+G.strikes+"/"+G.strikesAllowed+" — "+reason, "bad");
+  flash("bad"); showBanner("STRIKE "+G.strikes, reason, true);
+  beep("bad");
+  if(G.strikes>=G.strikesAllowed){ setTimeout(()=>gameOver(),400); }
+}
+
+/* ---------- Game loop ---------- */
+let lastTs=0, rafId=null;
+function loop(ts){
+  if(!G || G.over){ return; }
+  if(!lastTs) lastTs=ts;
+  let dt = ts-lastTs; lastTs=ts;
+  if(G.paused){ rafId=requestAnimationFrame(loop); return; }
+  if(dt>250) dt=250; // tab-switch guard
+  G.elapsed += dt;
+  if(G.elapsed>=G.duration){ gameOver("time"); return; }
+
+  // spawn calls
+  if(G.elapsed - G.lastSpawn >= G.spawnGap){
+    G.lastSpawn = G.elapsed;
+    // gradual ramp
+    G.spawnGap = Math.max(G.d.spawnMin, G.spawnGap - 12);
+    if(Math.random() < G.d.floodChance){
+      // low-value flood: 2-3 cheap calls
+      const n=rint(2,3); for(let i=0;i<n;i++) spawnCall({forceLow:true,noCallback:true});
+      if(Math.random()<.5) spawnCall({});
+    } else {
+      spawnCall({});
+    }
+  }
+
+  // disruptions
+  if(G.elapsed - G.lastDisrupt >= G.d.disruptEvery){
+    G.lastDisrupt = G.elapsed;
+    triggerDisruption();
+  }
+
+  // expire calls / decay
+  const now=G.elapsed;
+  let changed=false;
+  for(const c of [...G.calls]){
+    if(now>=c.expireAt){
+      changed=true;
+      G.calls = G.calls.filter(x=>x.id!==c.id);
+      if(G.selected===c.id) G.selected=null;
+      if(c.tier==="l1"||c.premier||c.bigDig){
+        G.expired++; G.missedRevenue+=c.value;
+        addStrike("lost a LEVEL 1 "+shortProb(c.prob)+" — booked a competitor");
+      } else if(c.callback){
+        G.callbacksMissed++;
+        addStrike("ignored an angry callback customer");
+      } else {
+        G.expired++; G.missedRevenue+=c.value;
+        toast("☎️ "+money(c.value)+" "+shortProb(c.prob)+" canceled — too slow.","info");
+        G.combo=Math.max(1,G.combo-1);
+      }
+    }
+  }
+
+  // board overflow check (gentle: drop down to cap, one strike, cooldown)
+  if(G.calls.length>QUEUE_MAX){
+    while(G.calls.length>QUEUE_MAX){
+      G.calls.sort((a,b)=> (a.value-b.value) || (a.born-b.born)); // shed cheapest/oldest first
+      const dropped=G.calls.shift();
+      G.missedRevenue+=dropped.value;
+      if(G.selected===dropped.id) G.selected=null;
+    }
+    changed=true;
+    if(!G.lastOverflow || (G.elapsed-G.lastOverflow)>4500){
+      G.lastOverflow=G.elapsed;
+      addStrike("board overflowed — buried in calls");
+    }
+  }
+
+  // advance each tech's job stack (active first; next-highest-value queues automatically)
+  for(const t of G.techs){
+    if(t.disrupt){
+      if(now>=t.disrupt.endAt){ t.disrupt=null; changed=true; }
+      else { if(t.stack.length && t.stack[0].started){ t.stack[0].endAt += dt; } continue; }
+    }
+    if(t.stack.length){
+      const job=t.stack[0];
+      if(!job.started){ job.started=true; job.startAt=now; job.endAt=now+job.len; startJob(t,job); changed=true; }
+      else if(now>=job.endAt){
+        t.stack.shift(); changed=true;
+        if(t.stack.length){ const nx=t.stack[0]; nx.started=true; nx.startAt=now; nx.endAt=now+nx.len; startJob(t,nx); }
+      }
+    }
+  }
+
+  // live UI (timers) every frame-ish
+  updateTimersUI();
+  if(changed){ renderQueue(); renderBoard(); }
+  updateTopUI();
+
+  rafId=requestAnimationFrame(loop);
+}
+
+function triggerDisruption(){
+  const cand=G.techs.filter(t=>!t.disrupt);
+  if(cand.length<=3) return; // keep capacity on the board
+  const t=pick(cand);
+  const first=t.name.split(" ")[0];
+  let type,len,txt; const r=Math.random();
+  if(r<.18){ type="sick";  len=rnd(20000,30000); txt=first+" called out sick"; }
+  else if(r<.6){ type="lunch"; len=rnd(7000,11000); txt=first+" took lunch"; }
+  else { type="parts"; len=rnd(6000,10000); txt=first+" ran for parts"; }
+  t.disrupt={type,endAt:G.elapsed+len,len};
+  toast("\uD83D\uDD27 "+txt+" \u2014 capacity down.","info");
+  renderBoard();
+}
+
+/* ---------- Rendering ---------- */
+const $=(s)=>document.querySelector(s);
+const qEl=$("#queue"), bEl=$("#boardWrap");
+
+function renderAll(){ renderQueue(); renderBoard(); updateTopUI(); }
+
+function renderQueue(){
+  qEl.innerHTML="";
+  // sort: callbacks & premier/high first by urgency? keep arrival but show all
+  const sorted=[...G.calls];
+  for(const c of sorted){
+    const li=LEVEL_INFO[c.tier];
+    const div=document.createElement("div");
+    div.className="call tier-"+c.tier+(G.selected===c.id?" sel":"");
+    div.dataset.id=c.id;
+    const tags=[];
+    if(c.bigDig) tags.push('<span class="pill tag bigdig">SEWER?</span>');
+    if(c.premier) tags.push('<span class="pill tag premier">PREMIER</span>');
+    if(c.callback) tags.push('<span class="pill tag callback">CALLBACK</span>');
+    div.innerHTML=`
+      <div class="crow1"><span class="cust">${c.cust}</span><span class="c1r"><span class="age" title="${c.homeAge.sub}">🏠 ${c.homeAge.label}</span><button class="resched ${c.tier==="l3"?'free':'cost'}" title="${c.tier==="l3"?'Reschedule \u2014 free for Level 3':'Reschedule \u2014 penalty on Level 1/2'}">\uD83D\uDDD3</button></span></div>
+      <div class="prob">${c.prob}</div>
+      <div class="crow2">
+        <span class="pill tier ${c.tier}">${li.name} · ${li.pr}</span>
+      </div>
+      <div class="crow2" style="margin-top:4px">
+        <span class="pill cust2">${c.customer.short}</span>
+        <span class="pill auth ${c.auth.pts<0?'no':''}">${c.auth.short}</span>
+        <span class="pill zone">📍 ${c.zone}</span>
+        ${tags.join("")}
+      </div>
+      <div class="decay"><i data-decay="${c.id}"></i></div>`;
+    div.addEventListener("click",()=>selectCall(c.id));
+    const rb=div.querySelector(".resched"); if(rb) rb.addEventListener("click",(e)=>{ e.stopPropagation(); rescheduleCall(c.id); });
+    qEl.appendChild(div);
+  }
+  $("#ui-qcount").textContent=G.calls.length+" waiting";
+}
+
+function renderBoard(){
+  bEl.innerHTML="";
+  const dropMode = !!(G.selected || G.held);
+  const ordered=[...G.techs].sort((a,b)=>a.rank-b.rank);
+  for(const t of ordered){
+    const canTake=t.stack.length<3;
+    const div=document.createElement("div");
+    div.className="lane"+(dropMode&&canTake?" target":"")+(t.stack.length>=3?" full":"")+(t.disrupt?" disrupt":"");
+    div.dataset.id=t.id;
+    const rcls=t.rank===1?"r1":t.rank===2?"r2":t.rank===3?"r3":"";
+    let slots="";
+    for(let i=0;i<3;i++){
+      const job=t.stack[i];
+      if(!job){ slots+=`<div class="slot empty">Open</div>`; continue; }
+      const active=(i===0 && job.started && !t.disrupt);
+      const movable=!job.started;
+      const held=(G.held && G.held.job===job);
+      const lvl=job.tier, li=LEVEL_INFO[lvl];
+      let metaTxt, metaCls="";
+      if(active){ metaTxt=`ON JOB \u00B7 <span data-sct="${t.id}">\u2014</span>`; }
+      else if(i===0){ metaTxt="STARTING\u2026"; metaCls=" squeued"; }
+      else if(i===1){ metaTxt="NEXT UP"; metaCls=" squeued"; }
+      else { metaTxt="QUEUED"; metaCls=" squeued"; }
+      slots+=`<div class="slot filled ${lvl}${active?' active':''}${movable?' queued-slot':''}${held?' held':''}" data-ji="${i}">
+          ${movable?`<button class="sx" title="Unassign">\u00D7</button>`:""}
+          <div class="srow"><span class="sval">${money(job.value)}</span><span class="slvl ${lvl}">${li.name.replace('LEVEL ','L')}</span></div>
+          <div class="sprob">${job.prob}</div>
+          <div class="smeta${metaCls}">${held?'MOVING\u2026 click a lane':metaTxt}</div>
+          ${active?`<i class="sbar" data-sbar="${t.id}"></i>`:""}
+        </div>`;
+    }
+    let downOverlay="";
+    if(t.disrupt){ const M={lunch:["\uD83C\uDF74","AT LUNCH"],parts:["\uD83D\uDD27","PARTS RUN"],sick:["\uD83E\uDD12","OUT SICK"]}; const m=M[t.disrupt.type]||["\u26A0\uFE0F","DOWN"];
+      downOverlay=`<div class="downflag"><span class="dico">${m[0]}</span><span class="dtxt">${m[1]}</span><span class="dsub">back in <span data-dis="${t.id}">\u2014</span></span></div>`; }
+    div.innerHTML=`
+      <div class="info">
+        <div class="ihead">
+          <div class="rank ${rcls}">${t.rank}</div>
+          <div class="avatar">${t.av}</div>
+          <div><div class="tname">${t.name}</div><div class="tsub">${t.jobsToday} jobs \u00B7 ${money(t.revenueToday)}</div></div>
+        </div>
+        <div class="istats">
+          <div class="tstat"><span class="l">Avg Ticket</span><span class="v">${money(t.avgTicket)}</span></div>
+          <div class="tstat"><span class="l">Closing</span><span class="v">${t.closing}%</span></div>
+          <div class="tstat"><span class="l">Zone</span><span class="v">\uD83D\uDCCD ${t.zone}</span></div>
+        </div>
+      </div>
+      <div class="slots">${slots}${downOverlay}</div>`;
+    div.addEventListener("click",()=>onLaneClick(t.id));
+    div.querySelectorAll(".slot.queued-slot").forEach(el=>{
+      const ji=+el.dataset.ji;
+      el.addEventListener("click",(e)=>{ e.stopPropagation(); pickUpJob(t.id, ji); });
+      const x=el.querySelector(".sx");
+      if(x) x.addEventListener("click",(e)=>{ e.stopPropagation(); unassignJob(t.id, ji); });
+    });
+    bEl.appendChild(div);
+  }
+  $("#ui-avail").textContent=openSlots()+" open slots";
+}
+
+
+function updateTimersUI(){
+  const rem=Math.max(0,G.duration-G.elapsed);
+  const mm=Math.floor(rem/60000), ss=Math.floor((rem%60000)/1000);
+  const te=$("#ui-time"); if(te){ te.textContent=mm+":"+String(ss).padStart(2,"0"); te.classList.toggle("warn", rem<=30000); }
+  for(const c of G.calls){
+    const el=qEl.querySelector(`[data-decay="${c.id}"]`);
+    if(el){
+      const rem=Math.max(0,(c.expireAt-G.elapsed)/c.patience);
+      el.style.width=(rem*100)+"%";
+      el.style.background = rem>.5?"var(--green)":rem>.25?"var(--gold)":"var(--red)";
+    }
+  }
+  for(const t of G.techs){
+    const job=t.stack[0];
+    if(job && job.started && !t.disrupt){
+      const bar=bEl.querySelector(`[data-sbar="${t.id}"]`);
+      const ct=bEl.querySelector(`[data-sct="${t.id}"]`);
+      const prog=1-Math.max(0,(job.endAt-G.elapsed)/job.len);
+      if(bar) bar.style.width=(prog*100)+"%";
+      if(ct){ const secs=Math.max(0,Math.ceil((job.endAt-G.elapsed)/1000)); ct.textContent=secs+"s"; }
+    }
+    if(t.disrupt){
+      const db=bEl.querySelector(`[data-dis="${t.id}"]`);
+      if(db){ const secs=Math.max(0,Math.ceil((t.disrupt.endAt-G.elapsed)/1000)); db.textContent=secs+"s"; }
+    }
+  }
+}
+
+function updateTopUI(){
+  $("#ui-score").textContent=money(G.score);
+  $("#ui-combo").textContent="x"+G.combo;
+  $("#ui-day").textContent=G.day;
+  $("#ui-wtdcur").textContent=money(G.wtdCur);
+  $("#ui-wtdgoal").textContent=money(G.wtdGoal);
+  $("#wtd-fill").style.width=Math.min(100,(G.wtdCur/G.wtdGoal)*100)+"%";
+  if(G.combo>G.bestCombo) G.bestCombo=G.combo;
+}
+
+function renderStrikes(){
+  const w=$("#strikes"); w.innerHTML="";
+  for(let i=0;i<G.strikesAllowed;i++){
+    const s=document.createElement("div");
+    s.className="strike"+(i<G.strikes?" lit":"");
+    w.appendChild(s);
+  }
+}
+
+/* ---------- Selection / input ---------- */
+function selectCall(id){
+  G.selected = (G.selected===id)?null:id;
+  G.held=null;
+  renderQueue(); renderBoard();
+}
+function shake(techId){
+  const el=bEl.querySelector(`[data-id="${techId}"]`);
+  if(el){ el.classList.add("shake"); setTimeout(()=>el.classList.remove("shake"),360); }
+}
+
+/* keyboard: number keys dispatch selected call to ranked tech */
+document.addEventListener("keydown",(e)=>{
+  if(!G||G.over) return;
+  if(e.code==="Space"){ e.preventDefault(); togglePause(); return; }
+  if(e.code==="Escape"){ G.selected=null; G.held=null; renderAll(); return; }
+  if(e.key>="1"&&e.key<="6"){
+    const rank=parseInt(e.key,10);
+    const tech=G.techs.find(t=>t.rank===rank);
+    if(!tech) return;
+    if(G.held){ tryMove(tech.id); return; }
+    if(G.selected){ const call=G.calls.find(c=>c.id===G.selected); if(call){ if(tech.stack.length<3) assignJob(call,tech); else shake(tech.id); } }
+  }
+});
+
+/* ---------- Toasts / banner ---------- */
+let toastTimer=[];
+function toast(text,kind){
+  const feed=$("#ticker"); if(!feed) return;
+  const hint=$("#tickerHint"); if(hint) hint.style.display="none";
+  const t=document.createElement("div");
+  t.className="tk "+(kind||"info"); t.textContent=text;
+  feed.insertBefore(t, feed.firstChild);
+  const chips=feed.querySelectorAll(".tk");
+  for(let i=5;i<chips.length;i++) chips[i].remove();
+  setTimeout(()=>{ t.style.transition="opacity .4s"; t.style.opacity="0"; setTimeout(()=>{ t.remove(); if(hint && !feed.querySelector(".tk")) hint.style.display=""; },400); }, 2800);
+}
+
+function showBanner(big,sub,danger){
+  $("#bannerBig").textContent=big; $("#bannerSub").textContent=sub||"";
+  const b=$("#banner"); b.classList.remove("show","danger"); void b.offsetWidth; if(danger) b.classList.add("danger"); b.classList.add("show");
+}
+function flash(kind){ const f=$("#flash"); if(!f) return; f.className=""; void f.offsetWidth; f.classList.add(kind); }
+
+/* ---------- Sound (tiny WebAudio beeps) ---------- */
+let actx=null;
+function beep(kind){
+  if(muted) return;
+  try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.connect(g); g.connect(actx.destination);
+    const map={great:[660,880],good:[520,0],bad:[180,0],info:[330,0]};
+    const f=map[kind]||map.info;
+    o.frequency.value=f[0]; o.type="sine";
+    g.gain.setValueAtTime(.07,actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+.18);
+    o.start();
+    if(f[1]){ o.frequency.setValueAtTime(f[1],actx.currentTime+.09); }
+    o.stop(actx.currentTime+.2);
+  }catch(e){}
+}
+
+/* ---------- Pause ---------- */
+function togglePause(){
+  if(!G||G.over) return;
+  G.paused=!G.paused;
+  $("#pauseBtn").textContent=G.paused?"▶ Resume":"❚❚ Pause";
+  if(G.paused) toast("⏸ Paused","info");
+}
+$("#pauseBtn").addEventListener("click",togglePause);
+document.addEventListener("visibilitychange",()=>{ if(document.hidden && G && !G.over && !G.paused){ togglePause(); } });
+$("#muteBtn").addEventListener("click",()=>{ muted=!muted; $("#muteBtn").textContent=muted?"🔇":"🔊"; saveSettings(); });
+
+/* ---------- Difficulty select ---------- */
+document.querySelectorAll(".diffBtn").forEach(b=>{
+  b.addEventListener("click",()=>{
+    document.querySelectorAll(".diffBtn").forEach(x=>x.classList.remove("on"));
+    b.classList.add("on"); diff=b.dataset.d; saveSettings();
+  });
+});
+// apply persisted settings to the UI
+$("#muteBtn").textContent = muted?"🔇":"🔊";
+document.querySelectorAll(".diffBtn").forEach(x=>x.classList.toggle("on", x.dataset.d===diff));
+
+/* ---------- Start / restart ---------- */
+$("#startBtn").addEventListener("click",startGame);
+function startGame(){
+  $("#startOverlay").classList.add("hidden");
+  $("#overOverlay").classList.add("hidden");
+  newGame();
+  renderAll();
+  lastTs=0;
+  if(rafId) cancelAnimationFrame(rafId);
+  rafId=requestAnimationFrame(loop);
+}
+
+/* ---------- Game over + debrief + leaderboard ---------- */
+function gradeFor(){
+  // grade on efficiency: perfect rate, burns, expired, win-the-day pace
+  const disp=Math.max(1,G.dispatched);
+  const perfectRate=G.perfectDispatches/disp;
+  const burnRate=G.burns/disp;
+  const captured = G.totalPotential>0 ? (G.booked/(G.totalPotential+G.missedRevenue)) : 0;
+  let s = perfectRate*55 - burnRate*40 - G.expired*4 + captured*40 + (G.day-1)*6 - G.zeroDollar*2;
+  if(s>=70) return["A","gA"];
+  if(s>=52) return["B","gB"];
+  if(s>=36) return["C","gC"];
+  if(s>=20) return["D","gD"];
+  return["F","gF"];
+}
+
+function gameOver(reason){
+  if(G.over) return;
+  G.over=true;
+  if(rafId) cancelAnimationFrame(rafId);
+  const te=$("#ui-time"); if(te) te.textContent="0:00";
+  const [grade,gcls]=gradeFor();
+  const disp=Math.max(1,G.dispatched);
+  const zeroRate=Math.round((G.zeroDollar/disp)*100);
+  const perfPct=Math.round((G.perfectDispatches/disp)*100);
+
+  // coaching
+  const coach=[];
+  if(G.burns>=3) coach.push(`<b>${G.burns}</b> misallocations. Feeding your top techs is right when it\u2019s all garbage — but once a bigger opp lands, free them up and route the small jobs to weaker techs.`);
+  if(G.expired>=3) coach.push(`<b>${G.expired}</b> opportunities aged out. Speed-to-dispatch on Level 1 calls is where the big money lives — clear them first.`);
+  if(zeroRate>10) coach.push(`Zero-dollar rate hit <b>${zeroRate}%</b> (target ≤10%). Most zeros came from mismatched dispatches — the wrong tier "sells scared."`);
+  if(G.callbacksMissed>0) coach.push(`You let <b>${G.callbacksMissed}</b> angry callback(s) go unhandled. Route recalls to a rank 1–4 tech fast.`);
+  if(perfPct>=45 && G.burns<=2) coach.push(`Strong tier-matching — <b>${perfPct}%</b> of dispatches were on-target. That's the standard.`);
+  if(coach.length===0) coach.push(`Clean shift. Push for more Win-the-Day clears next run by keeping the queue short and your closers on the big tickets.`);
+
+  // per-tech sales this shift (sorted by total sales)
+  const techRows=[...G.techs].sort((a,b)=> b.revenueToday-a.revenueToday)
+    .map(t=>`<tr><td>#${t.rank}</td><td>${esc(t.name)}</td><td>${t.jobsToday}</td><td>${money(t.revenueToday)}</td></tr>`).join("");
+
+  let html=`
+    <div class="grade">
+      <div class="gradeBig ${gcls}">${grade}</div>
+      <div>
+        <div class="scoreLine">Dollars Converted</div>
+        <div class="scoreLine"><span class="big">${money(G.score)}</span></div>
+        <div class="muted">Reached <b>Day ${G.day}</b> · ${DIFF[diff].name} · best combo x${G.bestCombo}</div>
+      </div>
+    </div>
+    <h2>The Numbers</h2>
+    <div class="dbg">
+      <div class="d"><span class="l">Dispatched</span><span class="v">${G.dispatched}</span></div>
+      <div class="d"><span class="l">On-target dispatches</span><span class="v">${perfPct}%</span></div>
+      <div class="d"><span class="l">Revenue booked</span><span class="v">${money(G.booked)}</span></div>
+      <div class="d"><span class="l">Revenue missed</span><span class="v">${money(G.missedRevenue)}</span></div>
+      <div class="d"><span class="l">Misallocations</span><span class="v">${G.burns}</span></div>
+      <div class="d"><span class="l">Zero-dollar rate</span><span class="v">${zeroRate}%</span></div>
+      <div class="d"><span class="l">Calls expired</span><span class="v">${G.expired}</span></div>
+      <div class="d"><span class="l">Callbacks handled</span><span class="v">${G.callbacksHandled}</span></div>
+    </div>
+    <h2>This Shift — Technician Sales</h2>
+    <table class="lb"><thead><tr><th>Rank</th><th>Technician</th><th>Jobs</th><th>Total Sales</th></tr></thead><tbody>${techRows}</tbody></table>
+    <h2>Coaching</h2>
+    <div class="coach">${coach.map(c=>"• "+c).join("<br><br>")}</div>
+    <h2>Save Your Score</h2>
+    <div id="lbArea"></div>
+    <div class="btnrow">
+      <button class="btn primary" id="againBtn">▶ Run It Back</button>
+      <button class="btn ghost" id="menuBtn">Menu / Change Difficulty</button>
+      <a class="btn ghost" href="VTP_Dispatch_Standings.html" target="_blank" style="text-decoration:none;align-self:center">📊 Full Standings</a>
+    </div>`;
+  $("#overBody").innerHTML=html;
+  $("#overTitle").textContent = reason==="time" ? "TIME — SHIFT COMPLETE" : (grade==="A"?"STRONG SHIFT":"SHIFT OVER");
+  $("#overOverlay").classList.remove("hidden");
+  showBanner(reason==="time"?"TIME!":"SHIFT OVER", reason==="time"?"3:00 — great work":"");
+  beep("bad");
+
+  renderLeaderboard();
+  $("#againBtn").addEventListener("click",startGame);
+  $("#menuBtn").addEventListener("click",()=>{ $("#overOverlay").classList.add("hidden"); $("#startOverlay").classList.remove("hidden"); });
+}
+
+/* leaderboard + tech sales via localStorage (shared by the game & the Standings page) */
+const LS_KEY="vtp_dispatch_data_v1";
+function esc(x){ return String(x).replace(/[&<>"']/g, m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m])); }
+function loadData(){ try{ const d=JSON.parse(localStorage.getItem(LS_KEY)); return (d&&d.top)?d:{top:[],recent:[],techSales:{}}; }catch(e){ return {top:[],recent:[],techSales:{}}; } }
+function saveData(d){ try{ localStorage.setItem(LS_KEY,JSON.stringify(d)); }catch(e){} }
+
+function renderTop(d,youIdx){
+  const th=$("#lbTable"); if(!th) return;
+  let rows=(d.top||[]).slice(0,5).map((e,i)=>`<tr class="${i===youIdx?'you':''}"><td>${i+1}</td><td>${esc(e.name)}</td><td>$${e.score.toLocaleString()}</td><td>Day ${e.day}</td><td>${e.diff}</td></tr>`).join("");
+  if(!rows) rows=`<tr><td colspan="5" class="muted">No scores yet — set the pace.</td></tr>`;
+  th.innerHTML=`<div class="muted" style="margin:2px 0 4px">Top 5 on this computer · recent plays & all-time tech sales on the Standings page</div><table class="lb"><thead><tr><th>#</th><th>Name</th><th>$ Converted</th><th>Reached</th><th>Mode</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+function renderLeaderboard(){
+  const area=$("#lbArea"); if(!area) return;
+  const score=Math.round(G.score), day=G.day, dn=DIFF[diff].name;
+  area.innerHTML=`
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+      <span style="font-weight:700">Your name:</span>
+      <input class="initIn wide" id="nameIn" maxlength="15" placeholder="Up to 15 characters" value="${esc(lastName)}">
+      <button class="btn primary" id="saveScoreBtn" style="padding:11px 22px">Save Score</button>
+    </div>
+    <div id="lbTable"></div>`;
+  renderTop(loadData(),-1);
+  const inp=$("#nameIn"); if(inp) inp.focus();
+  let saved=false;
+  const save=()=>{
+    if(saved) return; saved=true;
+    let nm=((inp&&inp.value)||"Player").trim().slice(0,15)||"Player";
+    lastName=nm; saveSettings();
+    const entry={name:nm,score,day,diff:dn,ts:Date.now()};
+    const d=loadData();
+    d.recent=d.recent||[]; d.recent.unshift(entry); d.recent=d.recent.slice(0,10);
+    d.top=d.top||[]; d.top.push(entry); d.top.sort((a,b)=>b.score-a.score); d.top=d.top.slice(0,5);
+    d.techSales=d.techSales||{};
+    for(const t of G.techs){ const k=t.name; const e=d.techSales[k]||{sales:0,jobs:0,games:0}; e.sales+=t.revenueToday; e.jobs+=t.jobsToday; e.games+=1; d.techSales[k]=e; }
+    saveData(d);
+    if(inp) inp.disabled=true;
+    const b=$("#saveScoreBtn"); if(b){ b.disabled=true; b.textContent="Saved ✓"; }
+    renderTop(d, d.top.findIndex(x=>x.ts===entry.ts));
+  };
+  const sb=$("#saveScoreBtn"); if(sb) sb.addEventListener("click",save);
+  if(inp) inp.addEventListener("keydown",(e)=>{ if(e.key==="Enter") save(); });
+}
+
+/* boot: show start screen (already visible) */
+</script>
+</body>
+</html>
